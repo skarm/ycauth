@@ -30,7 +30,11 @@ func ExampleNew() {
 		log.Fatal(err)
 	}
 
-	config := aws.Config{Credentials: credentials}
+	config := aws.Config{
+		Region:       "ru-central1",
+		BaseEndpoint: aws.String("https://storage.yandexcloud.net"),
+		Credentials:  credentials,
+	}
 	client := s3.NewFromConfig(config, func(options *s3.Options) {
 		options.HTTPSignerV4 = s3iam.Signer{}
 	})

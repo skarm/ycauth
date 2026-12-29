@@ -130,7 +130,8 @@ func (p SessionPolicy) JSON() string { return p.document }
 // RawPolicy validates and compacts one custom UTF-8 JSON object. The compact
 // document must not exceed 2,048 Unicode characters.
 func RawPolicy(data []byte) (SessionPolicy, error) {
-	trimmed := bytes.TrimSpace(data)
+	// RFC 8259 §2 permits only these four whitespace characters outside strings.
+	trimmed := bytes.Trim(data, " \t\r\n")
 	if len(trimmed) == 0 || trimmed[0] != '{' {
 		return SessionPolicy{}, errors.New("create S3 policy: JSON document must be a non-empty object")
 	}
@@ -187,15 +188,15 @@ func PrefixPolicies(grants ...PrefixGrant) (SessionPolicy, error) {
 		return SessionPolicy{}, errors.New("create S3 prefix policies: at least one grant is required")
 	}
 
-	var statements []policyStatement
+	statements := make([]policyStatement, 0, 3)
 
 	for index, grant := range grants {
-		grantStatements, err := prefixStatements(grant.Bucket, grant.Prefix, grant.Permissions)
+		var err error
+
+		statements, err = appendPrefixStatements(statements, grant)
 		if err != nil {
 			return SessionPolicy{}, fmt.Errorf("create S3 prefix policies: grant %d: %w", index+1, err)
 		}
-
-		statements = append(statements, grantStatements...)
 	}
 
 	data, err := json.Marshal(policyDocument{Version: policyLanguageVersion, Statement: statements})
@@ -206,8 +207,10 @@ func PrefixPolicies(grants ...PrefixGrant) (SessionPolicy, error) {
 	return sessionPolicyFromJSON(data)
 }
 
-// prefixStatements validates a grant and builds its independent statements.
-func prefixStatements(bucket, prefix string, permissions Permissions) ([]policyStatement, error) {
+// appendPrefixStatements validates a grant and appends its independent statements.
+func appendPrefixStatements(statements []policyStatement, grant PrefixGrant) ([]policyStatement, error) {
+	bucket, prefix, permissions := grant.Bucket, grant.Prefix, grant.Permissions
+
 	if !validBucket(bucket) {
 		return nil, errors.New("create S3 prefix policy: invalid bucket " + strconv.Quote(bucket))
 	}
@@ -229,13 +232,6 @@ func prefixStatements(bucket, prefix string, permissions Permissions) ([]policyS
 	}
 
 	bucketARN := "arn:aws:s3:::" + bucket
-
-	objectARN := bucketARN + "/*"
-	if prefix != "" {
-		objectARN = bucketARN + "/" + prefix + "/*"
-	}
-
-	statements := make([]policyStatement, 0, 3)
 
 	listActions := permissionActions(permissions, []permissionAction{
 		{PermissionListObjects, "s3:ListBucket"},
@@ -298,6 +294,14 @@ func prefixStatements(bucket, prefix string, permissions Permissions) ([]policyS
 		{PermissionWriteObjectVersionACL, "s3:PutObjectVersionAcl"},
 	})
 	if len(objectActions) != 0 {
+		var objectARN string
+
+		if prefix != "" {
+			objectARN = bucketARN + "/" + prefix + "/*"
+		} else {
+			objectARN = bucketARN + "/*"
+		}
+
 		statements = append(statements, policyStatement{
 			Effect:    "Allow",
 			Principal: "*",

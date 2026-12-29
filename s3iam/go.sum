@@ -20,5 +20,5 @@ github.com/aws/aws-sdk-go-v2/service/s3 v1.119.5 h1:e12A05Wu9AVQyW5yaovx6LVHX2Sz
 github.com/aws/aws-sdk-go-v2/service/s3 v1.119.5/go.mod h1:3iCgp6GQoMdSpDqdbBKrgFL5Qpat1/BwFVpjYjqWz1s=
 github.com/aws/smithy-go v1.33.1 h1:7t53nRpRjJkUFvniULucl3/lo8y4YzUtge8NNShFFy0=
 github.com/aws/smithy-go v1.33.1/go.mod h1:ETKfyR6YQKD5kMM7NCLBFaL1TuQ+X9hLTHdy8IM7JTg=
-github.com/skarm/ycauth v0.5.2 h1:sf0lOWq8aG26fMud4FFQtHLO6z7ID44+oKKYqMZnuV0=
-github.com/skarm/ycauth v0.5.2/go.mod h1:v3fQ4YjkjMmPi+9BpNOZfZeUJK8jwlGBeQf+M7BtiIk=
+github.com/skarm/ycauth v0.5.3 h1:dxjrMFys7VhOrsX8kDN6i7IFbjPoAY2GXHCeJ+B/8pw=
+github.com/skarm/ycauth v0.5.3/go.mod h1:kXB9QHQS1UOvEJeLNeS9ruRQR3OCBO8DnLP/bziDpEA=

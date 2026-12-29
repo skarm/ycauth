@@ -83,6 +83,66 @@ func TestNewCachesCredentials(t *testing.T) {
 	}
 }
 
+func TestCacheSharedRefreshSurvivesCallerCancellation(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		release := make(chan struct{})
+		var tokenCalls, requests atomic.Int64
+		unavailable := errors.New("IAM unavailable")
+		client := &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
+			if requests.Add(1) > 1 {
+				return nil, unavailable
+			}
+			body, err := json.Marshal(createCredentialsResponse{
+				AccessKeyID: "access", Secret: "secret", SessionToken: "token", ExpiresAt: time.Now().Add(time.Hour),
+			})
+			if err != nil {
+				return nil, err
+			}
+			return jsonResponse(http.StatusOK, string(body)), nil
+		})}
+		cache, err := New(ycauth.TokenProviderFunc(func(refresh context.Context) (ycauth.Token, error) {
+			tokenCalls.Add(1)
+			cancel()
+			select {
+			case <-refresh.Done():
+				return ycauth.Token{}, refresh.Err()
+			case <-release:
+				return ycauth.Token{Value: "iam", ExpiresAt: time.Now().Add(2 * time.Hour)}, nil
+			}
+		}), Config{SessionName: "shared", HTTPClient: client})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := cache.Retrieve(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("first caller got %v, want cancellation", err)
+		}
+		close(release)
+		if got, err := cache.Retrieve(t.Context()); err != nil || got.AccessKeyID != "access" {
+			t.Fatalf("second caller got error %v, want shared credentials", err)
+		}
+		if got := tokenCalls.Load(); got != 1 {
+			t.Fatalf("token requests = %d, want 1", got)
+		}
+
+		// Once rejected by storage, credentials cannot be reused as a fallback.
+		cache.Invalidate()
+		if got, err := cache.Retrieve(t.Context()); !errors.Is(err, unavailable) || got.HasKeys() {
+			t.Fatalf("after invalidation got %v, want transport failure without credentials", err)
+		}
+		if got, err := cache.Retrieve(t.Context()); !errors.Is(err, ycauth.ErrBackoff) || got.HasKeys() {
+			t.Fatalf("after failure got %v, want backoff without credentials", err)
+		}
+		if got := requests.Load(); got != 2 {
+			t.Fatalf("issuance requests = %d, want 2", got)
+		}
+	})
+}
+
 func TestCacheWindowUsesActualCredentialsLifetime(t *testing.T) {
 	t.Parallel()
 

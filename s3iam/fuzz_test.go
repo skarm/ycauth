@@ -11,7 +11,7 @@ func FuzzRawPolicy(f *testing.F) {
 	for _, seed := range []string{
 		"", "{}", "   ", "null", "[]", `{"Version":"2012-10-17"}`,
 		`{"Version":"2012-10-17","Statement":[]}` + "\n\t ", `{"a":`, strings.Repeat("{", 512),
-		"{\"Resource\":\"invalid\xff\"}",
+		"{\"Resource\":\"invalid\xff\"}", "\u00a0{}", "{}\v", "\f{}",
 	} {
 		f.Add(seed)
 	}
@@ -24,6 +24,10 @@ func FuzzRawPolicy(f *testing.F) {
 			}
 
 			return
+		}
+
+		if !json.Valid([]byte(document)) {
+			t.Fatalf("RawPolicy() accepted invalid JSON: %q", document)
 		}
 
 		if !json.Valid([]byte(policy.JSON())) {

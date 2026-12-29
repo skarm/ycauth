@@ -5,7 +5,7 @@ go 1.27.0
 require (
 	github.com/aws/aws-sdk-go-v2 v1.51.4
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.5
-	github.com/skarm/ycauth v0.5.2
+	github.com/skarm/ycauth v0.5.3
 )
 
 require (
