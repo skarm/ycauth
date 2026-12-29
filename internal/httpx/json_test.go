@@ -2,6 +2,9 @@ package httpx //nolint:testpackage
 
 import (
 	"bytes"
+	"errors"
+	"io"
+	"math"
 	"testing"
 )
 
@@ -16,6 +19,7 @@ func TestDecodeJSON(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "valid", data: valid, limit: int64(len(valid))},
+		{name: "maximum limit", data: valid, limit: math.MaxInt64},
 		{name: "trailing whitespace", data: append(append([]byte(nil), valid...), '\n'), limit: int64(len(valid) + 1)},
 		{name: "second document", data: append(append([]byte(nil), valid...), []byte(`{}`)...), limit: int64(len(valid) + 2), wantErr: true},
 		{name: "oversized valid document", data: append(append([]byte(nil), valid...), ' '), limit: int64(len(valid)), wantErr: true},
@@ -39,5 +43,14 @@ func TestDecodeJSON(t *testing.T) {
 				t.Fatalf("DecodeJSON() value = %q, want ok", result.Value)
 			}
 		})
+	}
+}
+
+func TestDecodeJSONPreservesReadError(t *testing.T) {
+	t.Parallel()
+
+	var result any
+	if err := DecodeJSON(brokenBody{}, 1024, &result); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("DecodeJSON() error = %v, want the original read error", err)
 	}
 }

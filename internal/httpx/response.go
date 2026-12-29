@@ -100,18 +100,16 @@ func retryAfter(value string, now time.Time) time.Duration {
 		return 0
 	}
 
-	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
-		switch {
-		case seconds <= 0:
-			return 0
-		case seconds > int64(maxRetryAfter/time.Second):
+	// RFC 9110 §10.2.3 permits only decimal digits, without a sign.
+	if seconds, err := strconv.ParseUint(value, 10, 64); err == nil {
+		if seconds > uint64(maxRetryAfter/time.Second) {
 			return maxRetryAfter
-		default:
-			return time.Duration(seconds) * time.Second
 		}
+
+		return time.Duration(seconds) * time.Second
 	} else if errors.Is(err, strconv.ErrRange) && strings.Trim(value, "0123456789") == "" {
 		// HTTP delay-seconds has no fixed integer width. A valid decimal
-		// larger than int64 must saturate just like any other excessive hint.
+		// larger than uint64 must saturate just like any other excessive hint.
 		return maxRetryAfter
 	}
 

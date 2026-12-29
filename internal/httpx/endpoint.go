@@ -39,7 +39,7 @@ func validateEndpoint(endpoint string, linkLocal bool) (string, error) {
 // parseEndpoint accepts absolute HTTP(S) request URLs without user information.
 func parseEndpoint(endpoint string) (*url.URL, error) {
 	parsed, err := url.ParseRequestURI(endpoint)
-	if err != nil || parsed.Host == "" || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
 		return nil, errors.New("invalid endpoint")
 	}
 

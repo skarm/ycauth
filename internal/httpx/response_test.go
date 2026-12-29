@@ -156,12 +156,16 @@ func TestRetryAfter(t *testing.T) {
 		want  time.Duration
 	}{
 		{value: "7", want: 7 * time.Second},
+		{value: " \t007 ", want: 7 * time.Second},
+		{value: "+7", want: 0},
+		{value: "999999999999999999999x", want: 0},
 		{value: "-1", want: 0},
 		{value: now.Add(time.Minute).Format(http.TimeFormat), want: time.Minute},
 		// An untrusted hint must not be able to suspend refreshes for longer
 		// than maxRetryAfter, whether it arrives as seconds or as a date.
 		{value: "9223372036854775807", want: maxRetryAfter},
 		{value: "9223372036854775808", want: maxRetryAfter},
+		{value: "18446744073709551616", want: maxRetryAfter},
 		{value: "2592000", want: maxRetryAfter},
 		{value: now.AddDate(1, 0, 0).Format(http.TimeFormat), want: maxRetryAfter},
 		{value: "invalid", want: 0},

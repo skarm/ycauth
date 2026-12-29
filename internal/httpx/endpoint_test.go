@@ -10,6 +10,8 @@ func TestValidateSecureEndpoint(t *testing.T) {
 		"relative",
 		"ftp://example.test",
 		"://bad",
+		"https://:443/token",
+		"https://[]/token",
 		"http://iam.example.test/token",
 		"https://user:password@iam.example.test/token",
 	} {

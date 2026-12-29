@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"unicode/utf8"
 )
 
@@ -16,7 +17,14 @@ func DecodeJSON(reader io.Reader, maxBytes int64, destination any) error {
 		return errors.New("maximum JSON size must be positive")
 	}
 
-	data, err := io.ReadAll(io.LimitReader(reader, maxBytes+1))
+	// Reserve a byte for detecting oversized input unless the limit is
+	// already the largest size representable by io.LimitReader.
+	readLimit := maxBytes
+	if readLimit < math.MaxInt64 {
+		readLimit++
+	}
+
+	data, err := io.ReadAll(io.LimitReader(reader, readLimit))
 	if err != nil {
 		return fmt.Errorf("read JSON: %w", err)
 	}

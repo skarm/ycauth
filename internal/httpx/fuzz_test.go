@@ -20,8 +20,8 @@ func FuzzRetryAfter(f *testing.F) {
 	now := time.Date(2026, 8, 21, 12, 0, 0, 0, time.UTC)
 
 	f.Fuzz(func(t *testing.T, value string) {
-		if got := retryAfter(value, now); got < 0 {
-			t.Fatalf("retryAfter(%q) = %s, want a non-negative delay", value, got)
+		if got := retryAfter(value, now); got < 0 || got > maxRetryAfter {
+			t.Fatalf("retryAfter(%q) = %s, want a delay in [0, %s]", value, got, maxRetryAfter)
 		}
 	})
 }
