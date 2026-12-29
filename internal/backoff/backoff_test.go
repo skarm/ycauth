@@ -12,6 +12,18 @@ func testPolicy() backoff.Policy {
 	return backoff.Policy{Initial: 10 * time.Second, Max: 30 * time.Second, Multiplier: 2, Jitter: 0.2}
 }
 
+func TestDelayWithoutJitterPreservesUnscaledDuration(t *testing.T) {
+	t.Parallel()
+
+	// Not all nanosecond counts beyond 2^53 can round-trip through float64.
+	p := backoff.Policy{Initial: 1<<53 + 1, Max: math.MaxInt64, Multiplier: 1}
+	for _, failures := range []int{-1, 0, 1, backoff.MaxFailures} {
+		if got := p.Delay(failures, 0, nil); got != p.Initial {
+			t.Errorf("Delay(%d) = %s, want %s", failures, got, p.Initial)
+		}
+	}
+}
+
 func TestDelayGrowsAndNeverExceedsMaximum(t *testing.T) {
 	t.Parallel()
 

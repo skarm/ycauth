@@ -448,20 +448,16 @@ func (c *Cache) acquireToken() (Token, error) {
 // respecting the minimum interval and leaving time for a final retry.
 func (c *Cache) nextRefreshAt(now, expiresAt time.Time) time.Time {
 	ttl := expiresAt.Sub(now)
-	target := expiresAt.Add(-min(c.refreshBefore, ttl/2))
+	target := ttl - min(c.refreshBefore, ttl/2)
+	latest := ttl - min(time.Second, ttl/10)
 
-	// Never schedule a refresh sooner than the minimum interval, except when
-	// the token expires first: serving an expired token is worse than
-	// refreshing more often than asked.
-	if earliest := now.Add(c.minRefreshInterval); target.Before(earliest) {
-		target = earliest
+	// Reserve time for a retry unless it would violate the minimum
+	// interval. If the token expires sooner, refresh before expiry.
+	if ttl < c.minRefreshInterval {
+		return now.Add(latest)
 	}
 
-	if latest := expiresAt.Add(-min(time.Second, ttl/10)); target.After(latest) {
-		target = latest
-	}
-
-	return target
+	return now.Add(max(c.minRefreshInterval, min(target, latest)))
 }
 
 // observe reports event and contains a panic from caller-controlled observer

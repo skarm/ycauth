@@ -36,7 +36,8 @@ func findLeakedRefreshes() string {
 		leaked := make([]string, 0, 1)
 
 		for stack := range strings.SplitSeq(stacks, "\n\n") {
-			if strings.Contains(stack, "ycauth.(*Cache).runRefresh") {
+			if strings.Contains(stack, "ycauth.(*Cache).runRefresh") ||
+				strings.Contains(stack, "ycauth.(*Cache).acquireToken") {
 				leaked = append(leaked, stack)
 			}
 		}

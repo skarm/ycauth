@@ -48,11 +48,14 @@ func (p Policy) Validate() error {
 // jitterSource only when [Policy.Jitter] is nonzero; the function must return a
 // value in [0, 1).
 func (p Policy) Delay(failures int, retryAfter time.Duration, jitterSource func() float64) time.Duration {
-	exponent := math.Pow(p.Multiplier, float64(max(failures, 1)-1))
-
-	delay := p.Max
-	if scaled := float64(p.Initial) * exponent; scaled < float64(p.Max) {
-		delay = time.Duration(scaled)
+	delay := p.Initial
+	if failures > 1 && p.Multiplier > 1 {
+		scaled := float64(p.Initial) * math.Pow(p.Multiplier, float64(failures-1))
+		if scaled >= float64(p.Max) {
+			delay = p.Max
+		} else {
+			delay = time.Duration(scaled)
+		}
 	}
 
 	if retryAfter > delay {

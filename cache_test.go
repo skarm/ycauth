@@ -1017,3 +1017,39 @@ func TestCacheBackoffWithoutValidTokenTakesNoLock(t *testing.T) {
 		})
 	}
 }
+
+func TestCacheMinimumRefreshIntervalNearExpiry(t *testing.T) {
+	t.Parallel()
+	cache := Cache{refreshBefore: time.Minute, minRefreshInterval: 5 * time.Second}
+	now := time.Now()
+	for _, tc := range []struct{ ttl, want time.Duration }{
+		{4 * time.Second, 3600 * time.Millisecond},
+		{5 * time.Second, 5 * time.Second},
+		{5200 * time.Millisecond, 5 * time.Second},
+		{12 * time.Second, 6 * time.Second},
+	} {
+		got := cache.nextRefreshAt(now, now.Add(tc.ttl).Round(0)).Sub(now)
+		if got != tc.want {
+			t.Errorf("TTL %v: refresh after %v, want %v", tc.ttl, got, tc.want)
+		}
+	}
+}
+
+func TestCacheRejectsInvalidSourceResult(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	for _, invalid := range []Token{{ExpiresAt: now.Add(time.Hour)}, {Value: "expired", ExpiresAt: now}} {
+		cache, err := newCache(TokenSourceFunc(func(context.Context) (Token, error) {
+			return invalid, nil
+		}), CacheConfig{}, func() time.Time { return now }, func() float64 { return 0.5 })
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, suppressed := range []bool{false, true} {
+			token, err := cache.Token(t.Context())
+			if token != (Token{}) || err == nil || errors.Is(err, ErrBackoff) != suppressed {
+				t.Fatalf("source %v: got (%v, %v), want failure with backoff=%t", invalid, token, err, suppressed)
+			}
+		}
+	}
+}
