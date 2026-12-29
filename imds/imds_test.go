@@ -97,6 +97,7 @@ func TestSourceAcquireValidation(t *testing.T) {
 		{name: "malformed JSON", body: `{`},
 		{name: "missing token", body: `{"expires_in":3600}`},
 		{name: "zero expiration", body: `{"access_token":"token","expires_in":0}`},
+		{name: "over seven days", body: `{"access_token":"token","expires_in":604801}`},
 		{name: "overflow", body: `{"access_token":"token","expires_in":9223372037}`},
 		{name: "wrong token type", body: `{"access_token":"token","expires_in":3600,"token_type":"Basic"}`},
 		{name: "oversized", body: strings.Repeat("x", int(maxResponseBodySize)+1)},
@@ -132,8 +133,8 @@ func TestSourceAcquireAccountsForElapsedRequestTime(t *testing.T) {
 		t.Run(elapsed.String(), func(t *testing.T) {
 			t.Parallel()
 
-			issuedAt := time.Date(2026, 8, 21, 12, 0, 0, 0, time.UTC)
-			now := issuedAt
+			requestStarted := time.Date(2026, 8, 21, 12, 0, 0, 0, time.UTC)
+			now := requestStarted
 			client := &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
 				now = now.Add(elapsed)
 				return &http.Response{
@@ -152,7 +153,7 @@ func TestSourceAcquireAccountsForElapsedRequestTime(t *testing.T) {
 				if err == nil || token != (ycauth.Token{}) {
 					t.Fatalf("Acquire() = (%v, %v), want rejection of a token expired during the request", token, err)
 				}
-			} else if err != nil || token.Value != "token" || !token.ExpiresAt.Equal(issuedAt.Add(time.Second)) {
+			} else if err != nil || token.Value != "token" || !token.ExpiresAt.Equal(requestStarted.Add(time.Second)) {
 				t.Fatalf("Acquire() = (%v, %v), want the original absolute expiration", token, err)
 			}
 		})
@@ -172,6 +173,43 @@ func TestSourceValidation(t *testing.T) {
 	//nolint:staticcheck // Nil is intentional: this verifies defensive validation.
 	if _, err := source.Acquire(nil); err == nil {
 		t.Fatal("Acquire(nil) error = nil")
+	}
+}
+
+func TestSourceAcquireLowercaseBearer(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(writer, `{"access_token":"token","expires_in":39944,"token_type":"bearer"}`)
+	}))
+	defer server.Close()
+	source, err := New(WithEndpoint(server.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 8, 21, 12, 0, 0, 0, time.UTC)
+	source.now = func() time.Time { return now }
+	token, err := source.Acquire(context.Background())
+	if err != nil || token.Value != "token" || !token.ExpiresAt.Equal(now.Add(39944*time.Second)) {
+		t.Fatalf("Acquire() = (%v, %v), want a token valid for 39944 seconds", token, err)
+	}
+}
+
+func TestSourceAcquireCancellation(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	client := &http.Client{Transport: transportFunc(func(request *http.Request) (*http.Response, error) {
+		cancel()
+		return nil, request.Context().Err()
+	})}
+	source, err := New(WithHTTPClient(client))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token, err := source.Acquire(ctx); !errors.Is(err, context.Canceled) || token != (ycauth.Token{}) {
+		t.Fatalf("Acquire() = (%v, %v), want cancellation", token, err)
 	}
 }
 

@@ -97,9 +97,11 @@ one you supply, have a finite timeout and do not follow redirects.
 
 ### Cache behavior
 
-With `CacheConfig{}`, `Cache` starts a background refresh five minutes before
-expiration, limits a refresh to ten seconds, and does not refresh a valid token
-more than once every five seconds unless the token expires sooner than that.
+With `CacheConfig{}`, the first call to `Token` in the refresh window starts a
+background refresh. The window opens five minutes before expiration or halfway
+through the remaining lifetime at acquisition, whichever comes later. The
+minimum interval is five seconds unless the token expires sooner. A refresh
+times out after ten seconds.
 
 - A cache hit reads an atomic snapshot and the clock once, taking no lock. The
   monotonic component schedules refreshes, while the wall clock enforces the
@@ -188,7 +190,11 @@ if err != nil {
 	return err
 }
 
-awsConfig.Credentials = credentials
+awsConfig := aws.Config{
+	Region:       "ru-central1",
+	BaseEndpoint: aws.String("https://storage.yandexcloud.net"),
+	Credentials:  credentials,
+}
 client := s3.NewFromConfig(awsConfig, func(options *s3.Options) {
 	options.HTTPSignerV4 = s3iam.Signer{}
 })

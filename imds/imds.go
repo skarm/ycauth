@@ -138,9 +138,9 @@ func (s *Source) Acquire(ctx context.Context) (ycauth.Token, error) {
 	request.Header.Set("Metadata-Flavor", "Google")
 	request.Header.Set("User-Agent", s.userAgent)
 
-	// expires_in counts from the moment the service minted the token, so
-	// anchor it before the round trip rather than after.
-	issuedAt := s.now()
+	// IMDS reports the remaining lifetime, even for an existing token.
+	// Count from the request start to avoid adding network latency to it.
+	requestStarted := s.now()
 
 	response, err := s.client.Do(request)
 	if err != nil {
@@ -165,7 +165,7 @@ func (s *Source) Acquire(ctx context.Context) (ycauth.Token, error) {
 		return ycauth.Token{}, errors.New("decode IMDS IAM token response: unsupported token type " + strconv.Quote(result.TokenType))
 	}
 
-	expiresAt := issuedAt.Add(time.Duration(result.ExpiresIn) * time.Second).Round(0)
+	expiresAt := requestStarted.Add(time.Duration(result.ExpiresIn) * time.Second).Round(0)
 	if !expiresAt.After(s.now()) {
 		return ycauth.Token{}, errors.New("decode IMDS IAM token response: token expired during the request")
 	}

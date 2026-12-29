@@ -253,6 +253,71 @@ func TestSourceAcquireRejectsNilContext(t *testing.T) {
 	}
 }
 
+func TestSourceAcquireRetriesTruncatedBodyOnlyOnce(t *testing.T) {
+	t.Parallel()
+
+	_, document := testKey()
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		writer.Header().Set("Content-Length", "100")
+		_, _ = io.WriteString(writer, `{"iamToken":`)
+	}))
+	defer server.Close()
+
+	source, err := NewJSON(bytes.NewReader(document), WithEndpoint(server.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := source.Acquire(context.Background())
+	if !errors.Is(err, io.ErrUnexpectedEOF) || token != (ycauth.Token{}) || requests.Load() != 2 {
+		t.Fatalf("Acquire() = (%v, %v) after %d requests, want unexpected EOF after two attempts", token, err, requests.Load())
+	}
+}
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (transport transportFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	defer request.Body.Close()
+	return transport(request)
+}
+
+func TestSourceAcquireStopsBeforeRetry(t *testing.T) {
+	t.Parallel()
+
+	_, document := testKey()
+	for _, wantErr := range []error{io.ErrClosedPipe, context.Canceled} {
+		t.Run(wantErr.Error(), func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			requests := 0
+			client := &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
+				requests++
+				if errors.Is(wantErr, io.ErrClosedPipe) {
+					return nil, io.ErrClosedPipe
+				}
+				cancel()
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{`))}, nil
+			})}
+			source, err := NewJSON(bytes.NewReader(document), WithHTTPClient(client))
+			if err != nil {
+				t.Fatal(err)
+			}
+			source.now = func() time.Time {
+				if ctx.Err() != nil {
+					t.Error("attempted to sign again after cancellation")
+				}
+				return time.Now()
+			}
+			if token, err := source.Acquire(ctx); !errors.Is(err, wantErr) || token != (ycauth.Token{}) || requests != 1 {
+				t.Fatalf("Acquire() = (%v, %v) after %d requests, want %v after one request", token, err, requests, wantErr)
+			}
+		})
+	}
+}
+
 func TestSourceAcquireAPIError(t *testing.T) {
 	t.Parallel()
 

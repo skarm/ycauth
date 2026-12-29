@@ -172,9 +172,9 @@ func NewJSON(r io.Reader, option ...Option) (*Source, error) {
 }
 
 // Acquire signs a fresh JWT and exchanges it for an IAM token. It honors ctx
-// during the HTTP exchange. A malformed or semantically invalid successful
-// response is retried once; transport and non-success HTTP errors are returned
-// to the caller so its backoff policy remains authoritative.
+// during the HTTP exchange. It retries once if an HTTP 200 response body
+// cannot be read or decoded, or contains an unusable token. Errors from
+// Client.Do and non-200 responses are returned without retrying.
 func (s *Source) Acquire(ctx context.Context) (ycauth.Token, error) {
 	token, retry, err := s.acquireOnce(ctx)
 	if err == nil || !retry {
