@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
 func TestBeforeConnect(t *testing.T) {
@@ -131,5 +132,37 @@ func TestNilArgumentsPanicAtSetup(t *testing.T) {
 			}()
 			call()
 		})
+	}
+}
+
+func TestConfigurePoolStopsOnPreviousError(t *testing.T) {
+	t.Parallel()
+	want := errors.New("previous hook failed")
+	config := &pgxpool.Config{
+		BeforeConnect: func(context.Context, *pgx.ConnConfig) error { return want },
+	}
+	pgxiam.ConfigurePool(config, ycauth.TokenProviderFunc(func(context.Context) (ycauth.Token, error) {
+		t.Fatal("provider called after hook failure")
+		return ycauth.Token{}, nil
+	}))
+	if err := config.BeforeConnect(t.Context(), &pgx.ConnConfig{}); !errors.Is(err, want) {
+		t.Fatalf("BeforeConnect error = %v, want wrapped previous hook error", err)
+	}
+}
+
+func TestStdlibOptionPropagatesProviderError(t *testing.T) {
+	t.Parallel()
+	config, err := pgx.ParseConfig("postgres://service-account-id@127.0.0.1/database")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := errors.New("token unavailable")
+	provider := ycauth.TokenProviderFunc(func(context.Context) (ycauth.Token, error) {
+		return ycauth.Token{}, want
+	})
+	db := stdlib.OpenDB(*config, pgxiam.StdlibOption(provider))
+	defer db.Close()
+	if err := db.PingContext(t.Context()); !errors.Is(err, want) {
+		t.Fatalf("PingContext error = %v, want wrapped provider error", err)
 	}
 }
